@@ -4109,7 +4109,7 @@ def csv_preview(request, workspace_id):
 
     from apps.social_accounts.models import SocialAccount
 
-    valid_platforms = {p[0].lower() for p in SocialAccount.Platform.choices}
+    valid_platforms = {value.lower() for value, _label in SocialAccount._meta.get_field("platform").choices}
     connected_accounts = set(
         SocialAccount.objects.for_workspace(workspace.id)
         .filter(connection_status=SocialAccount.ConnectionStatus.CONNECTED)
