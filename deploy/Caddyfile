@@ -1,0 +1,19 @@
+{
+	auto_https disable_redirects
+}
+
+https://localhost:20900, https://127.0.0.1:20900 {
+	tls internal
+	handle_path /media/* {
+		@private_media not path /media_library/* /avatars/* /workspaces/icons/*
+		respond @private_media 404
+		header X-Content-Type-Options nosniff
+		header Content-Security-Policy "script-src 'none'"
+		root * /app/media
+		file_server
+	}
+	handle {
+		reverse_proxy app:8000
+	}
+	encode gzip
+}

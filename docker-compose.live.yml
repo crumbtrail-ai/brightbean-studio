@@ -1,0 +1,159 @@
+# BrightBean Studio as we run it: built from this repository, one command.
+#
+#   cp .env.example .env      # then fill in the generated keys, see deploy/README.md
+#   docker compose -f docker-compose.live.yml up -d --build
+#
+# The social networks, stock photos and feeds are answered by the sandbox in deploy/networks (service "networks"): this
+# installation has no real accounts. It speaks HTTPS under the networks' own host names, so the app is configured as for the real ones.
+name: brightbean
+
+x-app: &app
+  image: brightbean:live
+  env_file: [.env]
+  environment: &env
+    DJANGO_SETTINGS_MODULE: config.settings.production
+    DATABASE_URL: postgres://postgres:postgres@postgres:5432/brightbean
+    ALLOWED_HOSTS: localhost,127.0.0.1,app,proxy
+    APP_URL: https://localhost:20900
+    DEBUG: "false"
+    STORAGE_BACKEND: local
+    MEDIA_ROOT: /app/media
+    EMAIL_BACKEND_TYPE: smtp
+    EMAIL_HOST: mail
+    EMAIL_PORT: "1025"
+    EMAIL_USE_TLS: "false"
+    DEFAULT_FROM_EMAIL: studio@example.com
+    SSL_CERT_FILE: /certs/bundle.pem
+  restart: unless-stopped
+  networks: [default, internet]
+  volumes:
+    - media_data:/app/media
+    - certs:/certs:ro
+
+services:
+  migrate:
+    <<: *app
+    command: python manage.py migrate --noinput
+    restart: "no"
+    depends_on:
+      app-image:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+
+  # Builds the one image that app, worker and migrate share.
+  app-image:
+    image: brightbean:live
+    build: .
+    command: "true"
+    restart: "no"
+
+  app:
+    <<: *app
+    command: gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 4 --threads 2
+    ports:
+      - "20901:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      networks:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health/"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  worker:
+    <<: *app
+    command: python manage.py run_studio_worker
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      networks:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:16-alpine
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    environment:
+      POSTGRES_DB: brightbean
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "20902:5432"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  proxy:
+    image: caddy:2-alpine
+    ports:
+      - "20900:20900"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - media_data:/app/media:ro
+    depends_on:
+      app:
+        condition: service_healthy
+    restart: unless-stopped
+
+  mail:
+    image: axllent/mailpit:latest
+    environment:
+      MP_MAX_MESSAGES: "5000"
+    ports:
+      - "20903:8025"
+    restart: unless-stopped
+
+  networks:
+    build: deploy/networks
+    image: brightbean-networks:live
+    environment:
+      FACEBOOK_APP_SECRET: ${PLATFORM_FACEBOOK_APP_SECRET}
+      CALL_BACK: http://app:8000
+    ports:
+      - "20904:8080"
+    volumes:
+      - certs:/certs
+      - networks_data:/data
+    networks:
+      default: {}
+      internet:
+        aliases:
+          - bsky.social
+          - mastodon.example.com
+          - dev.to
+          - www.linkedin.com
+          - api.linkedin.com
+          - graph.facebook.com
+          - api.unsplash.com
+          - images.unsplash.com
+          - blog.example.com
+          - news.example.org
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/up')"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+networks:
+  default: {}
+  # The app refuses to call private addresses, so the sandbox lives on a range that is not private.
+  internet:
+    ipam:
+      config:
+        - subnet: 11.209.0.0/24
+
+volumes:
+  postgres_data:
+  media_data:
+  caddy_data:
+  certs:
+  networks_data:
