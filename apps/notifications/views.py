@@ -17,6 +17,10 @@ from .models import (
 @require_GET
 def notification_drawer(request):
     """HTMX partial: renders the 50 most recent notifications for the drawer."""
+    return _render_drawer(request)
+
+
+def _render_drawer(request):
     notifications = Notification.objects.filter(user=request.user).order_by("-created_at")[:50]
     return render(
         request,
@@ -88,7 +92,7 @@ def mark_all_read(request):
     Notification.objects.filter(user=request.user, is_read=False).update(is_read=True, read_at=timezone.now())
 
     if request.htmx:
-        return notification_drawer(request)
+        return _render_drawer(request)
     return JsonResponse({"ok": True})
 
 
