@@ -305,6 +305,7 @@ class PostResponse(Schema):
     caption: str
     first_comment: str
     internal_notes: str
+    author_name: str
     scheduled_at: dt.datetime | None
     published_at: dt.datetime | None
     proposed_publish_at: dt.datetime | None
@@ -349,6 +350,7 @@ class PostResponse(Schema):
             caption=post.caption,
             first_comment=post.first_comment,
             internal_notes=post.internal_notes if include_internal_notes else "",
+            author_name=post.author.display_name if post.author else "",
             scheduled_at=post.scheduled_at,
             published_at=post.published_at,
             proposed_publish_at=post.proposed_publish_at,
