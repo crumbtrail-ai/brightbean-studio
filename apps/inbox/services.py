@@ -90,24 +90,19 @@ def _dispatch_to_platform(message: InboxMessage, body: str, *, origin=PROGRAMMAT
     if recipient:
         extra.setdefault("recipient_id", recipient)
 
-    if message.message_type in _COMMENT_LIKE_TYPES:
-        result = provider.reply_to_comment(
-            access_token=account.oauth_access_token,
-            comment_id=message.platform_message_id,
-            text=body,
-            extra=extra,
-        )
-    else:
+    human_agent = False
+    if message.message_type not in _COMMENT_LIKE_TYPES:
         policy = reply_eligibility(message, origin=origin, actor=actor, credentials=credentials)
         if not policy["can_send"]:
             raise MessagingError(policy["reason"], platform=account.platform)
-        result = provider.reply_to_message(
-            access_token=account.oauth_access_token,
-            message_id=message.platform_message_id,
-            text=body,
-            extra=extra,
-            human_agent=policy["human_agent"],
-        )
+        human_agent = policy["human_agent"]
+    result = provider.reply_to_message(
+        access_token=account.oauth_access_token,
+        message_id=message.platform_message_id,
+        text=body,
+        extra=extra,
+        human_agent=human_agent,
+    )
 
     if message.message_type == "dm" and account.platform in META_DM_PLATFORMS and not result.platform_message_id:
         raise MessagingError(

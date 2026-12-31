@@ -61,16 +61,15 @@ def _provider(**overrides):
     return provider
 
 
-def test_comment_goes_to_the_comment_edge(fb_account):
+def test_comment_goes_through_the_reply_call(fb_account):
     message = _message(fb_account, message_type=InboxMessage.MessageType.COMMENT)
     provider = _provider()
 
     with patch("apps.inbox.services.get_provider", return_value=provider):
-        assert _dispatch_to_platform(message, "Thanks!") == "c-1"
+        _dispatch_to_platform(message, "Thanks!")
 
-    provider.reply_to_comment.assert_called_once()
-    provider.reply_to_message.assert_not_called()
-    assert provider.reply_to_comment.call_args.kwargs["comment_id"] == "platform-msg-1"
+    provider.reply_to_message.assert_called_once()
+    assert provider.reply_to_message.call_args.kwargs["message_id"] == "platform-msg-1"
 
 
 def test_mention_is_treated_as_a_comment(fb_account):
@@ -80,7 +79,7 @@ def test_mention_is_treated_as_a_comment(fb_account):
     with patch("apps.inbox.services.get_provider", return_value=provider):
         _dispatch_to_platform(message, "Thanks for the shout-out")
 
-    provider.reply_to_comment.assert_called_once()
+    provider.reply_to_message.assert_called_once()
 
 
 def test_providers_without_a_comment_edge_alias_reply_to_comment():
