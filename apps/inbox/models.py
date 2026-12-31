@@ -129,10 +129,7 @@ class InboxMessage(models.Model):
         from providers.meta_messaging import normalize_attachments
 
         extra = self.extra or {}
-        # A direct message nests its attachments under "message"; on a comment "message" is the text itself.
-        message = extra.get("message")
-        nested = message.get("attachments", []) if isinstance(message, dict) else []
-        return normalize_attachments(extra.get("attachments", nested))
+        return normalize_attachments(extra.get("attachments", (extra.get("message") or {}).get("attachments", [])))
 
 
 class InboxReply(models.Model):
