@@ -135,6 +135,15 @@ def _feed_page(qs, workspace):
     return annotate_dm_conversations(collapse_dm_conversations(qs)[:MESSAGES_PER_PAGE], workspace)
 
 
+# The dropdowns of the feed that hold a list, and the column each one narrows.
+_LIST_FILTERS = {
+    "platform": "social_account__platform",
+    "type": "message_type",
+    "status": "status",
+    "sentiment": "sentiment",
+}
+
+
 def _filter_values(request, name):
     """Selected values for a filter, without the blanks.
 
@@ -192,31 +201,20 @@ def inbox_feed(request, workspace_id):
         qs = qs.filter(assigned_to__isnull=True)
 
     # Filters
-    platforms = _filter_values(request, "platform")
-    if platforms:
-        qs = qs.filter(social_account__platform__in=platforms)
+    chosen = {name: _filter_values(request, name) for name in _LIST_FILTERS}
+    for name, field in _LIST_FILTERS.items():
+        if chosen[name]:
+            qs = qs.filter(**{f"{field}__in": chosen[name]})
 
     accounts = _uuid_filter_values(request, "account")
     if accounts:
         qs = qs.filter(social_account_id__in=accounts)
-
-    types = _filter_values(request, "type")
-    if types:
-        qs = qs.filter(message_type__in=types)
-
-    statuses = _filter_values(request, "status")
-    if statuses:
-        qs = qs.filter(status__in=statuses)
 
     assigned = request.GET.get("assigned")
     if assigned == "unassigned":
         qs = qs.filter(assigned_to__isnull=True)
     elif assignees := _uuid_filter_values(request, "assigned"):
         qs = qs.filter(assigned_to_id=assignees[0])
-
-    sentiments = _filter_values(request, "sentiment")
-    if sentiments:
-        qs = qs.filter(sentiment__in=sentiments)
 
     date_from = _date_filter_value(request, "date_from")
     if date_from:
@@ -255,14 +253,14 @@ def inbox_feed(request, workspace_id):
         "current_view": view,
         "inbox_sync_queued_at": int(timezone.now().timestamp()) if sync_queued else None,
         "active_filters": {
-            "platform": platforms,
+            "platform": chosen["platform"],
             # Strings, as the request carried them, so templates compare them
             # against option values without caring that they were validated.
             "account": [str(account_id) for account_id in accounts],
-            "type": types,
-            "status": statuses,
+            "type": chosen["type"],
+            "status": chosen["status"],
             "assigned": assigned,
-            "sentiment": sentiments,
+            "sentiment": chosen["sentiment"],
             "date_from": date_from.isoformat() if date_from else "",
             "date_to": date_to.isoformat() if date_to else "",
             "q": q,
