@@ -1846,7 +1846,12 @@ def autosave(request, workspace_id, post_id=None):
 
     post.tags = parse_and_truncate_tag_string(request.POST.get("tags", ""))
 
-    post.save()
+    if is_new:
+        post.save()
+    else:
+        # Only the text the editor holds: a tick must not write back a schedule
+        # that was changed in the calendar since this page was opened.
+        post.save(update_fields=["title", "caption", "first_comment", "tags", "updated_at"])
 
     # Attach pending session media when creating a new post
     if is_new:
