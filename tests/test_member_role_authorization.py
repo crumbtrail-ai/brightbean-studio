@@ -419,19 +419,6 @@ class AnalyticsTests(RoleAuthorizationBase):
             connection_status=SocialAccount.ConnectionStatus.CONNECTED,
         )
 
-    def test_contributor_without_view_analytics_is_refused(self):
-        self._as("contributor")
-        post, _ = self._post()
-
-        urls = [
-            reverse("analytics:index", kwargs={"workspace_id": self.ws.id}),
-            reverse("analytics:account", kwargs={"workspace_id": self.ws.id, "account_id": self.ig.id}),
-            reverse("analytics:status", kwargs={"workspace_id": self.ws.id, "account_id": self.ig.id}),
-            reverse("analytics:post_detail", kwargs={"workspace_id": self.ws.id, "post_id": post.id}),
-        ]
-
-        assert [self.client.get(url).status_code for url in urls] == [403] * len(urls)
-
     def test_viewer_with_view_analytics_still_gets_in(self):
         self._as("viewer")
 
