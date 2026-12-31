@@ -77,11 +77,13 @@ LOCAL_APPS = [
     "apps.oauth_server",
     "apps.analytics",
     "theme",
+    "crumbtrail_app",
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
 
 MIDDLEWARE = [
+    "crumbtrail_app.identity.Identity",
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
