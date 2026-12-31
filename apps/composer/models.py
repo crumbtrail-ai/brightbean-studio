@@ -254,6 +254,9 @@ class Post(models.Model):
         related_name="posts",
     )
 
+    # Characters of the caption, kept by save() so lists can sort and filter by length.
+    caption_length = models.PositiveIntegerField(default=0, db_index=True)
+
     # Scheduling (default when a PlatformPost doesn't set its own scheduled_at)
     scheduled_at = models.DateTimeField(blank=True, null=True, db_index=True)
     published_at = models.DateTimeField(blank=True, null=True)
@@ -273,6 +276,13 @@ class Post(models.Model):
     class Meta:
         db_table = "composer_post"
         ordering = ["-created_at"]
+
+    def save(self, *args, **kwargs):
+        self.caption_length = len(self.caption or "")
+        fields = kwargs.get("update_fields")
+        if fields is not None and "caption" in fields:
+            kwargs["update_fields"] = {*fields, "caption_length"}
+        super().save(*args, **kwargs)
 
     def __str__(self):
         snippet = (self.caption[:50] + "...") if len(self.caption) > 50 else self.caption
