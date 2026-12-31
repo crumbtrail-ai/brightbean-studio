@@ -479,6 +479,8 @@ def _get_tab_context(request, workspace, tab: str) -> dict:
     Used both by `calendar_view` (initial server render) and the four
     `publish_tab_*` HTMX endpoints so the rendering paths stay in sync.
     """
+    import zoneinfo
+
     from django.db.models.functions import Coalesce
 
     if tab not in _TAB_TEMPLATES:
@@ -508,8 +510,12 @@ def _get_tab_context(request, workspace, tab: str) -> dict:
             .annotate(effective_at=Coalesce("scheduled_at", "post__scheduled_at"))
             .order_by("effective_at", "-post__created_at")
         )
-        platform_posts = _apply_pp_publish_filters(platform_posts, request)
-        return {**base_ctx, "platform_posts": platform_posts[:200]}
+        rows = list(_apply_pp_publish_filters(platform_posts, request)[:200])
+        # The day a post goes out is the reader's day, not the server's.
+        zone = zoneinfo.ZoneInfo(display_tz)
+        for row in rows:
+            row.local_day = row.effective_at.astimezone(zone).date() if row.effective_at else None
+        return {**base_ctx, "platform_posts": rows}
 
     if tab == "drafts":
         platform_posts = (
