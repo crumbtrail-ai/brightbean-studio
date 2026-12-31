@@ -4,11 +4,24 @@ Celery: a job takes along the id of the request that queued it, and what it save
 nobody's request queued, a scheduled one most often, is named by its name, never by what it was called with.
 """
 
-from celery.signals import before_task_publish, task_postrun, task_prerun
+import os
+import time
+
+from celery.signals import beat_init, before_task_publish, task_postrun, task_prerun, worker_init
 
 from . import files_ran, shared
 
 _under_way = {}
+
+
+@worker_init.connect(weak=False)
+@beat_init.connect(weak=False)
+def rests(**_):
+    """An image that holds all of an app starts a worker beside the web server. On a private copy a check runs the jobs of each request
+    itself, right after it: this one waits for as long as the copy is there."""
+    if shared.key() and "*workers" in os.environ.get("CRUMBTRAIL_HOLD", "").split("\n"):
+        while True:
+            time.sleep(3600)
 
 
 @before_task_publish.connect(weak=False)
