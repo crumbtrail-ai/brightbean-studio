@@ -7,7 +7,7 @@ from background_task import background
 logger = logging.getLogger(__name__)
 
 # Both tasks are registered on these intervals by apps.publisher.apps.
-PUBLISH_CYCLE_INTERVAL_SECONDS = 15
+PUBLISH_CYCLE_INTERVAL_SECONDS = 60
 # The confirmation sweep only touches rows in ``publishing``, which is a handful
 # at any moment, so a minute is frequent enough to feel immediate without
 # polling TikTok harder than it wants.
@@ -18,7 +18,7 @@ PUBLISH_CONFIRM_INTERVAL_SECONDS = 60
 def run_publish_cycle():
     """Poll for due posts and publish them.
 
-    Registered as a recurring task (every 15s) so that
+    Registered as a recurring task (every minute) so that
     ``python manage.py run_studio_worker`` handles publishing
     without needing a separate ``run_publisher`` process.
     """
