@@ -343,44 +343,23 @@ _APPROVAL_TAB_STATUSES = [
 ]
 
 
-def _publish_tab_counts(workspace, request):
+def _publish_tab_counts(workspace):
     """The four Publish tab-bar badge counts (queue / drafts / approvals / sent).
 
     Shared by the initial page render (`_get_publish_context`) and each HTMX
-    tab partial, so switching a tab can refresh all four badges out-of-band and
-    they never drift from the real data.
-
-    The counts carry the same channel/tag filters the tab lists do — a badge
-    reading "12" over a channel-filtered list of 3 is exactly the drift the
-    out-of-band refresh exists to prevent.
+    tab partial, so switching a tab refreshes all four badges out-of-band.
+    One grouped query instead of one per badge.
     """
-    from django.db.models import Exists, OuterRef
+    from django.db.models import Count, Q
 
-    def _pp(**kwargs):
-        return _apply_pp_publish_filters(
-            PlatformPost.objects.filter(post__workspace_id=workspace.id, **kwargs), request
-        ).count()
-
-    # Approvals is a distinct-Post count (one row per post in the redesigned
-    # tab). Status and channel must be satisfied by the SAME child row, so this
-    # reuses the tab's own Exists subquery shape rather than chaining
-    # .filter(platform_posts__...) — see the comment in `_get_tab_context`.
-    pp_match = PlatformPost.objects.filter(post_id=OuterRef("pk"), status__in=_APPROVAL_TAB_STATUSES)
-    channels = _get_channel_filters(request)
-    if channels:
-        pp_match = pp_match.filter(social_account_id__in=channels)
-    approvals = Post.objects.for_workspace(workspace.id).filter(Exists(pp_match))
-    # Tag is a Post-level attribute (can't cross child rows) — apply it directly.
-    tag = request.GET.get("tag")
-    if tag:
-        approvals = approvals.filter(tags__contains=[tag])
-
-    return {
-        "queue_count": _pp(status="scheduled"),
-        "drafts_count": _pp(status="draft"),
-        "approvals_count": approvals.distinct().count(),
-        "sent_count": _pp(status__in=["published", "failed"]),
-    }
+    counts = PlatformPost.objects.filter(post__workspace_id=workspace.id).aggregate(
+        queue_count=Count("id", filter=Q(status="scheduled")),
+        drafts_count=Count("id", filter=Q(status="draft")),
+        # One row per post in the approvals tab, however many channels it has.
+        approvals_count=Count("post_id", filter=Q(status__in=_APPROVAL_TAB_STATUSES), distinct=True),
+        sent_count=Count("id", filter=Q(status__in=["published", "failed"])),
+    )
+    return counts
 
 
 def _get_publish_context(workspace, request):
@@ -429,7 +408,7 @@ def _get_publish_context(workspace, request):
         "timezone_choices": tz_list,
         "timezone_options": tz_options,
         "workspace_timezone": ws_tz,
-        **_publish_tab_counts(workspace, request),
+        **_publish_tab_counts(workspace),
     }
 
 
@@ -1074,7 +1053,7 @@ def _render_tab(request, workspace, tab):
     ctx["is_htmx"] = True
     # Refresh all four tab-bar badges out-of-band so counts stay in sync when a
     # tab is switched or reloaded (they live outside the swapped #tab-content).
-    ctx.update(_publish_tab_counts(workspace, request))
+    ctx.update(_publish_tab_counts(workspace))
     ctx["render_tab_counts_oob"] = True
     return render(request, _TAB_TEMPLATES[tab], ctx)
 

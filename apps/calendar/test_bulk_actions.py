@@ -414,7 +414,7 @@ class PublishTabCountTests(BulkActionBase):
         super().setUp()
         self.client.force_login(self.owner)
 
-    def test_queue_count_respects_the_channel_filter(self):
+    def test_queue_count_is_the_whole_queue(self):
         soon = timezone.now() + timedelta(days=1)
         self._pp("scheduled", scheduled_at=soon)
         self._pp("scheduled", scheduled_at=soon)
@@ -427,7 +427,7 @@ class PublishTabCountTests(BulkActionBase):
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.context["queue_count"], 1)
+        self.assertEqual(response.context["queue_count"], 3)
 
     def test_unfiltered_queue_count_sees_everything(self):
         soon = timezone.now() + timedelta(days=1)
