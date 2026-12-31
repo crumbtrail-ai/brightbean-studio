@@ -10,6 +10,8 @@ FastAPI leaves sign-in to the app, so two lines go into its own function that fi
     if user := crumbtrail.run_as(lambda id: session.get(User, id)): return user     # first; None unless on a private copy
     crumbtrail.signed_in(user.id)                                                     # last, once the user is known
 
+Where requests are signed with keys of the app's own, two more go where it finds a key: see shared.py.
+
 A queue worker calls listen(engine) once at its start.
 """
 
@@ -62,8 +64,8 @@ def signed_in(user_id):
 def run_as(find):
     """The user a replayed request is to run as, found by `find`; None in every other case, so always on a live app."""
     now = shared.now()
-    if now is None or now.run_as is None:
-        return None
+    if now is None or now.run_as is None or now.as_key is not None:
+        return None  # one that was signed with a key is let in by that key
     try:
         user = find(now.run_as)
     except Exception:
@@ -98,7 +100,7 @@ class Crumbtrail:
         if shared.must_ask(sent):
             await self.look_for_mark()
         now = shared.request_of(sent, given.get("x-crumbtrail-run-as"), given.get("x-crumbtrail-replay-key"))
-        if now.run_as is not None and not any(name == b"authorization" for name, _ in scope["headers"]):
+        if (now.run_as is not None or now.as_key is not None) and not any(name == b"authorization" for name, _ in scope["headers"]):
             # The recorded token is not here. The app looks for one before it asks who the user is.
             scope = {**scope, "headers": [*scope["headers"], (b"authorization", b"Bearer of-a-replay")]}
 

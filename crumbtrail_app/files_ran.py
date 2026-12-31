@@ -18,6 +18,8 @@ import sysconfig
 import threading
 from contextvars import ContextVar
 
+from . import lines_ran
+
 DIR = os.environ.get("CRUMBTRAIL_FILES_RAN_DIR", "")
 TOOL = 4  # one of the numbers Python leaves free for tools like this one
 
@@ -34,6 +36,7 @@ def own(path):
 
 
 def listen():
+    lines_ran.listen()
     if not DIR:
         return
     if sys.version_info >= (3, 12):

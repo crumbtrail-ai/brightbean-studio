@@ -8,6 +8,16 @@ change log. On a private copy a recorded request can also be run as the user who
      crumbtrail_scan.copy_mark. Crumbtrail never writes to a live database, so a key set there by mistake opens nothing.
 
 Never set the key where real people use the app all the same: the log says so when it is set.
+
+A request that is signed with a key of the app's own (an API key, a token) is nobody's sign-in, and no recording holds the key. Two lines go
+into the app's own function that finds the key, here for the table ApiKey:
+
+    from crumbtrail_app import shared as crumbtrail
+
+    key = crumbtrail.key_given(lambda id: ApiKey.objects.get(pk=id)) or find_by(sent)     # first; None unless on a private copy
+    crumbtrail.key_used(key.pk)                                                           # last, once the app takes it
+
+What is said is the number of the key's row and never the key: one that is written like a key is not said at all.
 """
 
 import hashlib
@@ -21,6 +31,7 @@ from contextvars import ContextVar
 
 OF_RECORDER = re.compile(r"[0-9a-f]{1,16}\.[0-9]{1,20}")
 OF_REPLAY = re.compile(r"s\.[0-9]{1,18}")
+OF_ROW = re.compile(r"[0-9A-Za-z-]{1,36}")
 OF_COMMAND = re.compile(r"t[0-9a-f]+-[0-9]+\..{1,110}")
 
 COPY_MARK = "select 1 from crumbtrail_scan.copy_mark where key_digest = %(id)s"
@@ -41,8 +52,11 @@ class Request:
     def __init__(self, id=None, replayed=False, run_as=None):
         self.id = id  # None: it did not come through the recorder
         self.replayed = replayed  # both locks are open
-        self.run_as = run_as  # the user to run as; only ever set when both locks are open
+        user, _, key = (run_as or "").partition("#")
+        self.run_as = user.strip() or None  # the user to run as; only ever set when both locks are open
+        self.as_key = key or None  # the same of the key it was signed with, by the number of its row
         self.user = None  # who is signed in, as the app says
+        self.key = None  # and the key that let them in
         self.queued = []  # names of the jobs it queued
 
 
@@ -61,6 +75,23 @@ def begin(request):
 
 def end(token):
     _now.reset(token)
+
+
+def key_used(id):
+    """Says which of the app's own keys a request was signed with, by the number of its row."""
+    if (now := _now.get()) is not None and OF_ROW.fullmatch(str(id)):
+        now.key = str(id)
+
+
+def key_given(find):
+    """The key that a replayed request was signed with, found by `find`; None in every other case, so always on a live app."""
+    now = _now.get()
+    if now is None or now.as_key is None:
+        return None
+    try:
+        return find(now.as_key)
+    except Exception:
+        return None  # not a key of this app: the request is refused as any other
 
 
 def key():
@@ -130,8 +161,9 @@ def answer_headers(request):
     if request.id is None:
         return {}
     told = {}
-    if request.user is not None and len(str(request.user).encode()) <= 128:
-        told["X-Crumbtrail-User"] = str(request.user)
+    who = " ".join([str(request.user)] * (request.user is not None) + [f"#{request.key}"] * (request.key is not None))
+    if who and len(who.encode()) <= 128:
+        told["X-Crumbtrail-User"] = who
     if request.queued:
         told["X-Crumbtrail-Queued"] = ",".join(request.queued) if request.replayed else str(len(request.queued))
     return told

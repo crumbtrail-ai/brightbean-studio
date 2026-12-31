@@ -37,6 +37,7 @@ from ninja.security import HttpBearer
 from apps.api.limits import is_failed_auth_ip_blocked, record_failed_auth
 from apps.api_keys.models import ApiKey
 from apps.api_keys.services import TOKEN_PREFIX, touch_last_used, verify_token
+from crumbtrail_app import shared
 
 LOG = logging.getLogger(__name__)
 
@@ -144,7 +145,8 @@ class ApiKeyAuth(HttpBearer):
         if self._pre_auth_reject(request):
             return None
 
-        api_key = verify_token(token)
+        # On a private copy of Crumbtrail the request names its key by the row, for no recording holds a key. None anywhere else.
+        api_key = shared.key_given(lambda id: ApiKey.objects.select_related("workspace", "issued_by").get(pk=id)) or verify_token(token)
         if api_key is None:
             # Record this attempt against the IP so the next request can be
             # short-circuited by the throttle. INFO (not WARNING): an
@@ -175,6 +177,7 @@ class ApiKeyAuth(HttpBearer):
         # synchronous and easy to reason about.
         touch_last_used(api_key, ip=_client_ip(request))
 
+        shared.key_used(api_key.pk)
         return api_key
 
 

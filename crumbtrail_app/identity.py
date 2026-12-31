@@ -2,7 +2,7 @@
 """
 Django: says in each answer who was signed in, and on a private copy runs a recorded request as that user.
 In the settings, "crumbtrail_app.identity.Identity" goes first into MIDDLEWARE: what the others save, such as the session, is
-then tied to the request too.
+then tied to the request too. An app with API keys of its own adds two lines where it finds a key: see shared.py.
 """
 
 from django.conf import settings
@@ -27,7 +27,12 @@ class Identity:
         token = shared.begin(now)
         files = files_ran.begin(now)
         try:
-            if now.run_as is not None:
+            if now.as_key is not None:
+                # The app's own function that finds the key asks for it (shared.key_given), once it sees that one was sent.
+                request.META.setdefault("HTTP_AUTHORIZATION", "Bearer of-a-replay")
+                request.__dict__.pop("headers", None)  # Django keeps them from when they were first read, just now
+                request._dont_enforce_csrf_checks = True
+            elif now.run_as is not None:
                 run_as(request, now.run_as)
             response = self.get_response(request)
             now.user = signed_in(request)
