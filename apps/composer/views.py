@@ -2418,10 +2418,11 @@ def unsplash_search(request, workspace_id):
                 "Authorization": f"Client-ID {settings.UNSPLASH_ACCESS_KEY}",
                 "Accept-Version": "v1",
             },
-            timeout=10.0,
+            timeout=3.0,
         )
     except httpx.RequestError:
-        return JsonResponse({"error": "Could not reach Unsplash. Try again."}, status=502)
+        # The composer keeps working without pictures: an empty list, not an error.
+        return JsonResponse({"results": [], "total": 0, "unavailable": True})
 
     if resp.status_code in (401, 403):
         return JsonResponse({"error": "Unsplash rejected the API key. Check UNSPLASH_ACCESS_KEY."}, status=502)

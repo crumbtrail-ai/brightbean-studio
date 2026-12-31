@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "meant": [
+    {
+      "because": "With the picture service away the editor shows an empty search and says that pictures are unavailable",
+      "at": {
+        "GET /workspace/*/compose/unsplash-search/": [
+          "error",
+          "results",
+          "status 502 to 200",
+          "total",
+          "unavailable"
+        ]
+      }
+    }
+  ]
+}
