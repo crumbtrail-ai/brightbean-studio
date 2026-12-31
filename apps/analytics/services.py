@@ -627,7 +627,15 @@ def all_posts_for(
         cutoff = timezone.now() - timedelta(days=days_filter)
         qs = qs.filter(published_at__gte=cutoff)
 
-    posts: list[PlatformPost] = list(qs)
+    # Only the posts of the page asked for: an account may have thousands, and each
+    # one costs a look at its media and its latest figures.
+    total = qs.count()
+    total_pages = max(1, (total + page_size - 1) // page_size)
+    safe_page = max(1, min(page, total_pages))
+    start = (safe_page - 1) * page_size
+    end = start + page_size
+
+    posts: list[PlatformPost] = list(qs[start:end])
     metrics = post_metrics_for(account.platform)
     stats_by_post = _latest_post_stats([p.id for p in posts], metrics)
 
@@ -656,19 +664,12 @@ def all_posts_for(
     elif effective_sort:
         rows.sort(key=lambda r: r["stats"].get(effective_sort, 0), reverse=reverse)
 
-    total = len(rows)
-    total_pages = max(1, (total + page_size - 1) // page_size)
-    safe_page = max(1, min(page, total_pages))
-    start = (safe_page - 1) * page_size
-    end = start + page_size
-    page_rows = rows[start:end]
-
     return {
         "metrics": metrics,
         "metric_labels": [{"key": m, "label": _label(m), "kind": kind_of(m)} for m in metrics],
         "media_kinds": sorted({r["media_kind"] for r in rows} - {""}),
         "type_filter": type_filter,
-        "rows": page_rows,
+        "rows": rows,
         "total": total,
         "page": safe_page,
         "total_pages": total_pages,
