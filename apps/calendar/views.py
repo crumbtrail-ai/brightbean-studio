@@ -514,8 +514,6 @@ def _get_tab_context(request, workspace, tab: str) -> dict:
     if tab == "drafts":
         platform_posts = (
             PlatformPost.objects.filter(post__workspace_id=workspace.id, status="draft")
-            .select_related("post__author", "social_account")
-            .prefetch_related("post__media_attachments__media_asset")
             .order_by("-post__updated_at")
         )
         platform_posts = _apply_pp_publish_filters(platform_posts, request)
@@ -527,8 +525,6 @@ def _get_tab_context(request, workspace, tab: str) -> dict:
                 post__workspace_id=workspace.id,
                 status__in=["published", "failed"],
             )
-            .select_related("post__author", "social_account")
-            .prefetch_related("post__media_attachments__media_asset")
             .order_by("-post__scheduled_at", "-post__created_at")
         )
         platform_posts = _apply_pp_publish_filters(platform_posts, request)
