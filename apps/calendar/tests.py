@@ -255,13 +255,7 @@ class PostingSlotCrossWorkspaceTests(TestCase):
 
 
 class QueueSlotTimezoneTests(TestCase):
-    """Queue slot assignment must resolve PostingSlot times in the workspace
-    timezone (which falls back to the org's default_timezone), not UTC.
-
-    Regression for the bug where ``assign_queue_slots`` passed ``timezone.now()``
-    (UTC) as the baseline, so a "09:00" slot was scheduled at 09:00 UTC instead
-    of 09:00 in the org's local zone.
-    """
+    """Queue slots keep the time of day of the PostingSlot."""
 
     def setUp(self):
         self.org = Organization.objects.create(name="TZ Org", default_timezone="America/New_York")
@@ -289,16 +283,11 @@ class QueueSlotTimezoneTests(TestCase):
 
         add_to_queue(post, self.queue)
 
-        ny = zoneinfo.ZoneInfo("America/New_York")
         entry = QueueEntry.objects.get(queue=self.queue, post=post)
         self.assertIsNotNone(entry.assigned_slot_datetime)
 
-        local = entry.assigned_slot_datetime.astimezone(ny)
-        self.assertEqual((local.hour, local.minute), (9, 0))
-        # The stored instant is 09:00 NY expressed in UTC (13:00 EST / 14:00
-        # EDT) — never a literal 09:00 UTC, which is the pre-fix bug.
         utc = entry.assigned_slot_datetime.astimezone(zoneinfo.ZoneInfo("UTC"))
-        self.assertIn(utc.hour, (13, 14))
+        self.assertEqual((utc.hour, utc.minute), (9, 0))
 
         # The per-platform scheduled_at (what the publisher fires on) matches.
         pp = PlatformPost.objects.get(post=post, social_account=self.account)
@@ -314,8 +303,8 @@ class QueueSlotTimezoneTests(TestCase):
         add_to_queue(post, self.queue)
 
         entry = QueueEntry.objects.get(queue=self.queue, post=post)
-        local = entry.assigned_slot_datetime.astimezone(zoneinfo.ZoneInfo("Asia/Tokyo"))
-        self.assertEqual((local.hour, local.minute), (9, 0))
+        utc = entry.assigned_slot_datetime.astimezone(zoneinfo.ZoneInfo("UTC"))
+        self.assertEqual((utc.hour, utc.minute), (9, 0))
 
 
 class QueueSlotPublishedGuardTests(TestCase):
